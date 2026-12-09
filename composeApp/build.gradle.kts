@@ -168,7 +168,8 @@ android {
     }
 
     // 分发渠道：github 是 GitHub Release 的 APK，应用内检查并下载安装新版本；
-    // play 是上架 Google Play 的 AAB，按 Play 政策只能由 Play 更新，不带自更新代码和安装权限。
+    // play 是上架 Google Play 的 AAB，按 Play 政策只能由 Play 更新，不带自更新代码和安装权限；
+    // fdroid 是上架 F-Droid 的纯开源 APK，由 F-Droid 负责更新，不带自更新器、安装权限及闭源 Play 依赖。
     flavorDimensions += "distribution"
     productFlavors {
         create("github") {
@@ -178,11 +179,20 @@ android {
         create("play") {
             dimension = "distribution"
         }
+        create("fdroid") {
+            dimension = "distribution"
+        }
     }
     sourceSets["github"].manifest.srcFile("src/androidGithub/AndroidManifest.xml")
 //    buildFeatures {
 //        compose = true
 //    }
+
+    dependenciesInfo {
+        // 禁止 AGP 写入由 Google Play 公钥加密的依赖元数据块（0x504B4453），满足 F-Droid 与可复现构建扫描要求
+        includeInApk = false
+        includeInBundle = false
+    }
 
     packaging {
         resources {

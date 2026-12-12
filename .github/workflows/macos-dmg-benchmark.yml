@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -45,7 +45,7 @@ jobs:
           cmp "$mount/.VolumeIcon.icns" composeApp/src/desktopMain/resources/icon.icns
           codesign --verify --deep --verbose "$mount/VRCM.app"
           bin="$mount/VRCM.app/Contents/MacOS/VRCM"
-          lipo -verify_arch "$(uname -m)" "$bin"
+          lipo "$bin" -verify_arch "$(uname -m)"
           xcrun vtool -show-build "$bin" | tee "$RUNNER_TEMP/native.txt"
           xcrun vtool -show-build composeApp/build/compose/binaries/main-release/app/VRCM.app/Contents/MacOS/VRCM | tee "$RUNNER_TEMP/base.txt"
           awk '$1=="sdk" && $2+0>=26 {ok=1} END{exit !ok}' "$RUNNER_TEMP/native.txt"

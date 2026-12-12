@@ -1,0 +1,82 @@
+name: macOS DMG benchmark
+on:
+  push:
+    branches: [codex/macos-dmg-benchmark]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Toolchain
+        run: |
+          uname -m
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          java -version
+      - name: Build the macOS DMG
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :composeApp:packageVrcmReleaseDmg \
+            --no-daemon --console=plain --stacktrace --max-workers=1 \
+            '-Dorg.gradle.jvmargs=-Xmx2048M -Dfile.encoding=UTF-8' '-Pkotlin.daemon.jvmargs=-Xmx4096M'
+          # macOS ships Bash 3, so do not use mapfile here.
+          count="$(find composeApp/build/compose/vrcm-release-dmg -type f -name '*.dmg' | wc -l | tr -d ' ')"
+          [[ "$count" == 1 ]] || { echo 'Expected exactly one DMG.'; exit 1; }
+      - name: Verify release DMG
+        run: |
+          set -euo pipefail
+          mount=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" composeApp/build/compose/vrcm-release-dmg/*.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          cmp "$mount/.VolumeIcon.icns" composeApp/src/desktopMain/resources/icon.icns
+          codesign --verify --deep --verbose "$mount/VRCM.app"
+          bin="$mount/VRCM.app/Contents/MacOS/VRCM"
+          lipo -verify_arch "$(uname -m)" "$bin"
+          xcrun vtool -show-build "$bin" | tee "$RUNNER_TEMP/native.txt"
+          xcrun vtool -show-build composeApp/build/compose/binaries/main-release/app/VRCM.app/Contents/MacOS/VRCM | tee "$RUNNER_TEMP/base.txt"
+          awk '$1=="sdk" && $2+0>=26 {ok=1} END{exit !ok}' "$RUNNER_TEMP/native.txt"
+          diff <(grep minos "$RUNNER_TEMP/base.txt") <(grep minos "$RUNNER_TEMP/native.txt")
+      - name: Benchmark the same app image
+        run: |
+          set -euo pipefail
+          git show 5d280b2f7c540aae278c89d97eb40255c83cd6fd:scripts/package-macos-dmg.sh > "$RUNNER_TEMP/old.sh"
+          python3 - <<'PY'
+          import os, statistics, subprocess, time
+          from pathlib import Path
+          root = Path('composeApp/build/compose')
+          tmp = Path(os.environ['RUNNER_TEMP'])
+          app = root/'binaries/main-release/app/VRCM.app'
+          version = subprocess.check_output(['plutil','-extract','CFBundleShortVersionString','raw',app/'Contents/Info.plist'], text=True).strip()
+          scripts = {'old':tmp/'old.sh','new':'scripts/package-macos-dmg.sh'}
+          results = {'old':[], 'new':[]}
+          for i, name in enumerate(['old','new','new','old','old','new']):
+              dest = tmp/f'bench-{i}'
+              start = time.perf_counter()
+              subprocess.run(['bash',scripts[name],os.environ['JAVA_HOME']+'/bin/jpackage',app,'VRCM',version,root/'vrcm-dmg-resources',dest],check=True)
+              elapsed = time.perf_counter()-start
+              results[name].append(elapsed)
+              print(f'{name} {elapsed:.2f}s',flush=True)
+              dmg, = dest.glob('*.dmg')
+              subprocess.run(['hdiutil','verify','-quiet',dmg],check=True)
+              dmg.unlink()
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              for name, times in results.items():
+                  print(f'- {name} seconds {times}, median {statistics.median(times):.2f}',file=f)
+              delta = statistics.median(results['new'])-statistics.median(results['old'])
+              print(f'New minus old median {delta:+.2f}s',file=f)
+              print(f'New minus old median {delta:+.2f}s')
+          PY

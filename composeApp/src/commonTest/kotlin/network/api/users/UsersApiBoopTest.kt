@@ -1,6 +1,7 @@
 package io.github.vrcmteam.vrcm.network.api.users
 
 import io.github.vrcmteam.vrcm.di.modules.createNetworkJson
+import io.github.vrcmteam.vrcm.network.api.notification.data.DefaultBoopEmoji
 import io.github.vrcmteam.vrcm.network.supports.VRCApiException
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -25,17 +26,28 @@ import kotlin.test.assertTrue
 
 class UsersApiBoopTest {
     @Test
-    fun customBoopOnlySendsEmojiId() = runBlocking {
-        var requestBody = ""
-        val client = boopClient { request ->
-            requestBody = request.bodyText()
+    fun everyDefaultSelectionSendsOnlyItsCanonicalIdAndRoundTripsFromNotifications() = runBlocking {
+        val requests = mutableListOf<Map<String, String>>()
+        val client = boopClient(json = createNetworkJson()) { request ->
+            requests += request.bodyText().asJsonStringMap()
             HttpStatusCode.OK
         }
-
-        UsersApi(client).boop("usr_friend", emojiId = "default_heart")
-
-        assertEquals(mapOf("emojiId" to "default_heart"), requestBody.asJsonStringMap())
-        client.close()
+        try {
+            val api = UsersApi(client)
+            val choices = DefaultBoopEmoji.entries
+            assertEquals(65, choices.distinctBy { it.id }.size)
+            for (emoji in choices) {
+                api.boop("usr_friend", emojiId = emoji.id)
+                assertEquals(mapOf("emojiId" to emoji.id), requests.last())
+                assertEquals(emoji, DefaultBoopEmoji.fromId(" ${requests.last().getValue("emojiId").uppercase()} "))
+            }
+            assertEquals(DefaultBoopEmoji.NoMic, DefaultBoopEmoji.fromId("default_nomic"))
+            assertEquals(DefaultBoopEmoji.CantSee, DefaultBoopEmoji.fromId("default_cantsee"))
+            assertEquals(DefaultBoopEmoji.ArrowPoint, DefaultBoopEmoji.fromId("default_arrowpoint"))
+            assertEquals(DefaultBoopEmoji.NoHeadphones, DefaultBoopEmoji.fromId("default_noheadphones"))
+        } finally {
+            client.close()
+        }
     }
 
     @Test

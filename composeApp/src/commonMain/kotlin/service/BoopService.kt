@@ -3,11 +3,14 @@ package io.github.vrcmteam.vrcm.service
 import io.github.vrcmteam.vrcm.core.shared.AccountSessionToken
 import io.github.vrcmteam.vrcm.core.shared.SharedFlowCentre
 import io.github.vrcmteam.vrcm.network.api.attributes.VRChatResponse
+import io.github.vrcmteam.vrcm.network.api.notification.data.DefaultBoopEmoji
 import io.github.vrcmteam.vrcm.network.api.users.UsersApi
 import io.github.vrcmteam.vrcm.network.api.users.isBoopCooldown
 import io.github.vrcmteam.vrcm.network.api.users.isBoopDisabled
+import io.github.vrcmteam.vrcm.storage.SettingsDao
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import org.koin.core.logger.Logger
 
 /** Payload sent with a VRChat Boop request (default emoji, custom file, or inventory emoji). */
 data class BoopPayload(
@@ -84,8 +87,29 @@ internal class BoopSubmissionGate {
     }
 }
 
-class BoopService internal constructor(private val request: BoopRequest) {
+class BoopService internal constructor(
+    private val request: BoopRequest,
+    private val settings: SettingsDao,
+    private val logger: Logger,
+) {
     private val submissionGate = BoopSubmissionGate()
+
+    internal fun recentEmojis(userId: String): List<DefaultBoopEmoji> = try {
+        settings.recentBoopIds(userId).mapNotNull(DefaultBoopEmoji::fromId).distinct()
+    } catch (error: Exception) {
+        logger.warn("Could not read recent Boop emojis: ${error.message}")
+        emptyList()
+    }
+
+    private fun recordSentEmoji(ownerId: String, payload: BoopPayload) {
+        val emoji = DefaultBoopEmoji.fromId(payload.emojiId) ?: return
+        try {
+            settings.recordBoop(ownerId, emoji.id)
+        } catch (error: Exception) {
+            // The server has already accepted the Boop. Never turn a history error into a retry.
+            logger.warn("Could not save recent Boop emoji: ${error.message}")
+        }
+    }
 
     suspend fun send(userId: String, payload: BoopPayload = BoopPayload.Default): BoopResult {
         val sessionToken = SharedFlowCentre.currentSession.value?.token
@@ -99,7 +123,10 @@ class BoopService internal constructor(private val request: BoopRequest) {
             response.response.fold(
                 onSuccess = { response ->
                     response.toResult().fold(
-                        onSuccess = { BoopResult.Sent },
+                        onSuccess = {
+                            recordSentEmoji(sessionToken.userId, payload)
+                            BoopResult.Sent
+                        },
                         onFailure = { error -> error.toBoopResult() },
                     )
                 },

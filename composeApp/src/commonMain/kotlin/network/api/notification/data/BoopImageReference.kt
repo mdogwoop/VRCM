@@ -78,12 +78,6 @@ data class BoopImageReference(
     }
 }
 
-/** Visual metadata for a built-in VRChat `default_*` Boop emoji when no image URL is supplied. */
-data class DefaultBoopEmoji(
-    val id: String,
-    val glyph: String,
-)
-
 /** Unified Boop-specific fields extracted from REST or WebSocket notification payloads. */
 internal data class BoopNotificationMetadata(
     val emojiId: String? = null,
@@ -255,19 +249,6 @@ private fun resolveInventoryBoopImage(
     return null
 }
 
-/** Resolves a built-in VRChat `default_*` emoji ID to a display glyph. */
-internal fun resolveDefaultBoopEmoji(emojiId: String?): DefaultBoopEmoji? {
-    val normalized = emojiId?.trim()?.lowercase()?.takeIf { it.startsWith(DEFAULT_EMOJI_PREFIX) }
-        ?: return null
-    val slug = normalized.removePrefix(DEFAULT_EMOJI_PREFIX).trim('_')
-    if (slug.isEmpty()) return null
-    val glyph = DEFAULT_BOOP_EMOJI_GLYPHS[normalized] ?: "✦"
-    return DefaultBoopEmoji(
-        id = normalized,
-        glyph = glyph,
-    )
-}
-
 private fun resolveBoopImageCandidate(
     candidate: String?,
     explicitVersion: Int?,
@@ -351,7 +332,6 @@ private val ALLOWED_VRCHAT_IMAGE_EXACT_HOSTS = setOf(
     "d348imysud55la.cloudfront.net",
 )
 
-private const val DEFAULT_EMOJI_PREFIX = "default_"
 private const val BOOP_THUMBNAIL_SIZE = 256
 private const val BOOP_NOTIFICATION_PICTURE_SIZE = 512
 private const val BOOP_SPRITE_MEDIUM_SIZE = 512
@@ -403,73 +383,3 @@ private fun parseFramesFromFileName(name: String?): Int? {
     val stem = name?.trim()?.substringBeforeLast('.')?.takeIf(String::isNotEmpty) ?: return null
     return FILE_NAME_FRAMES_REGEX.find(stem)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it > 1 }
 }
-
-// Source: vrchatapi/specification openapi/components/schemas/DefaultEmojiID.yaml
-// Entries without an exact Unicode match use the closest visual approximation.
-private val DEFAULT_BOOP_EMOJI_GLYPHS = mapOf(
-    "default_angry" to "😠",
-    "default_arrowpoint" to "👉",
-    "default_bats" to "🦇",
-    "default_beachball" to "🏖️",
-    "default_beer" to "🍺",
-    "default_blushing" to "😊",
-    "default_boo" to "👻",
-    "default_broken_heart" to "💔",
-    "default_candy" to "🍬",
-    "default_candy_cane" to "🍬",
-    "default_candy_corn" to "🍬",
-    "default_cantsee" to "🙈",
-    "default_champagne" to "🍾",
-    "default_cloud" to "☁️",
-    "default_coal" to "🪨",
-    "default_confetti" to "🎉",
-    "default_crying" to "😢",
-    "default_drink" to "🍹",
-    "default_exclamation" to "❗",
-    "default_fire" to "🔥",
-    "default_frown" to "☹️",
-    "default_gift" to "🎁",
-    "default_gifts" to "🎁",
-    "default_gingerbread" to "🍪",
-    "default_go" to "🟢",
-    "default_hand_wave" to "👋",
-    "default_hang_ten" to "🤙",
-    "default_heart" to "❤️",
-    "default_hourglass" to "⏳",
-    "default_ice_cream" to "🍦",
-    "default_in_love" to "😍",
-    "default_jack_o_lantern" to "🎃",
-    "default_keyboard" to "⌨️",
-    "default_kiss" to "😘",
-    "default_laugh" to "😂",
-    "default_life_ring" to "🛟",
-    "default_mistletoe" to "🌿",
-    "default_money" to "💸",
-    "default_music_note" to "🎵",
-    "default_neon_shades" to "🕶️",
-    "default_noheadphones" to "🔇",
-    "default_nomic" to "🔇",
-    "default_pineapple" to "🍍",
-    "default_pizza" to "🍕",
-    "default_portal" to "🌀",
-    "default_question" to "❓",
-    "default_shush" to "🤫",
-    "default_skull" to "💀",
-    "default_smile" to "😄",
-    "default_snow_fall" to "❄️",
-    "default_snowball" to "⛄",
-    "default_splash" to "💦",
-    "default_spooky_ghost" to "👻",
-    "default_stoic" to "😐",
-    "default_stop" to "✋",
-    "default_sun_lotion" to "🧴",
-    "default_sunglasses" to "😎",
-    "default_thinking" to "🤔",
-    "default_thumbs_down" to "👎",
-    "default_thumbs_up" to "👍",
-    "default_tomato" to "🍅",
-    "default_tongue_out" to "😛",
-    "default_web" to "🕸️",
-    "default_wow" to "😮",
-    "default_zzz" to "💤",
-)

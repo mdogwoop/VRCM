@@ -27,9 +27,9 @@ import io.github.vrcmteam.vrcm.core.shared.SharedFlowCentre
 import io.github.vrcmteam.vrcm.network.api.attributes.NotificationType
 import io.github.vrcmteam.vrcm.network.api.notification.data.BoopImageReference
 import io.github.vrcmteam.vrcm.network.api.notification.data.DefaultBoopEmoji
-import io.github.vrcmteam.vrcm.network.api.notification.data.resolveDefaultBoopEmoji
 import io.github.vrcmteam.vrcm.presentation.compoments.AImage
 import io.github.vrcmteam.vrcm.presentation.compoments.ATooltipBox
+import io.github.vrcmteam.vrcm.presentation.compoments.BoopEmojiImage
 import io.github.vrcmteam.vrcm.presentation.compoments.ListStateOverlay
 import io.github.vrcmteam.vrcm.presentation.compoments.LocalSharedSuffixKey
 import io.github.vrcmteam.vrcm.presentation.compoments.LocationDialogContent
@@ -267,7 +267,7 @@ fun NotificationCenterContent(
     }
     BoopSelectorDialog(
         visible = reply != null,
-        targetName = reply?.item?.title ?: reply?.item?.message.orEmpty(),
+        targetName = reply?.item?.boopSenderName.orEmpty(),
         sending = replySending,
         onDismiss = { boopReply = null },
         onSend = { payload ->
@@ -404,9 +404,6 @@ private fun LazyItemScope.NotificationItem(
             },
     ) {
         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val defaultBoopEmoji = remember(isBoop, item.boopEmojiId) {
-                if (isBoop) resolveDefaultBoopEmoji(item.boopEmojiId) else null
-            }
             Row(Modifier.fillMaxWidth().heightIn(min = 80.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AImage(
                     modifier = Modifier
@@ -473,9 +470,9 @@ private fun LazyItemScope.NotificationItem(
                             onPreviewBoopImage(item, item.boopImage)
                         },
                     )
-                } else if (defaultBoopEmoji != null) {
+                } else if (isBoop && item.boopEmojiId?.trim()?.startsWith("default_", ignoreCase = true) == true) {
                     BoopDefaultEmojiBadge(
-                        emoji = defaultBoopEmoji,
+                        emoji = DefaultBoopEmoji.fromId(item.boopEmojiId),
                         modifier = Modifier.align(Alignment.CenterVertically),
                     )
                 }
@@ -615,11 +612,10 @@ private fun BoopImageThumbnail(
 
 @Composable
 private fun BoopDefaultEmojiBadge(
-    emoji: DefaultBoopEmoji,
+    emoji: DefaultBoopEmoji?,
     modifier: Modifier = Modifier,
 ) {
-    // 与自定义戳一戳缩略图保持相同 56dp 方形尺寸；内部表情符按 dp 折算字号，防止系统超大字体溢出固定框。
-    val glyphSize = with(LocalDensity.current) { 28.dp.toSp() }
+    // 与自定义戳一戳缩略图保持相同的方形尺寸。
     Box(
         modifier = modifier
             .size(56.dp)
@@ -627,12 +623,13 @@ private fun BoopDefaultEmojiBadge(
             .background(AppTheme.colors.tertiaryGroupedBackground),
         contentAlignment = Alignment.Center,
     ) {
-        AppText(
-            text = emoji.glyph,
-            fontSize = glyphSize,
-            lineHeight = glyphSize,
-            maxLines = 1,
-        )
+        if (emoji != null) {
+            BoopEmojiImage(emoji, Modifier.size(40.dp))
+        } else {
+            // Future default_* IDs still get a badge without becoming sendable options.
+            val glyphSize = with(LocalDensity.current) { 28.dp.toSp() }
+            AppText("✦", fontSize = glyphSize, lineHeight = glyphSize, maxLines = 1)
+        }
     }
 }
 
@@ -758,7 +755,7 @@ private fun NotificationTypeLabel(item: NotificationItemData) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(boopIcon(item.boopEmojiId), strings.profileBoop, Modifier.size(16.dp))
+        AppIcon(AppIcons.Tap, contentDescription = null, modifier = Modifier.size(16.dp))
         AppText(strings.profileBoop, style = AppTheme.type.caption2Emphasized)
     } else AppText(
         when {
@@ -769,15 +766,4 @@ private fun NotificationTypeLabel(item: NotificationItemData) {
         },
         style = AppTheme.type.caption2Emphasized,
     )
-}
-
-private fun boopIcon(emojiId: String?) = when (emojiId?.lowercase()) {
-    "default_heart" -> AppIcons.FavoriteBorder
-    "default_hand_wave" -> AppIcons.Wave
-    "default_laugh" -> AppIcons.FaceLaugh
-    "default_thumbs_up" -> AppIcons.ThumbUp
-    "default_thinking" -> AppIcons.FaceThinking
-    "default_wow" -> AppIcons.FaceSurprised
-    "default_angry" -> AppIcons.FaceAngry
-    else -> AppIcons.Tap
 }

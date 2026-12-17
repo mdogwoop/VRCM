@@ -49,6 +49,21 @@ class BoopNotificationResolverTest {
     }
 
     @Test
+    fun replyUsesSenderDisplayNameWithoutReplacingTheInboxHeadline() = runTest {
+        val item = NotificationItemData(
+            notification(details = NotificationData.Data(boopingUserDisplayName = "Alice"))
+                .copy(title = "Alice Booped You!"),
+        )
+        assertEquals("Alice", item.boopSenderName)
+
+        val resolved = BoopNotificationResolver().resolve(listOf(item), DEFAULT_FRIENDS) {
+            error("friend snapshot should not hit network")
+        }.single()
+        assertEquals("Alice Booped You!", resolved.title)
+        assertEquals("Sender", resolved.boopSenderName)
+    }
+
+    @Test
     fun boopReplyRoutingIgnoresNotificationTypeCase() {
         val item = NotificationItemData(
             notification(

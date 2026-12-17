@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -25,12 +26,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import io.github.vrcmteam.vrcm.core.shared.SharedFlowCentre
+import io.github.vrcmteam.vrcm.network.api.notification.data.DefaultBoopEmoji
 import io.github.vrcmteam.vrcm.presentation.compoments.AImage
 import io.github.vrcmteam.vrcm.presentation.designsystem.AppActivityIndicator
 import io.github.vrcmteam.vrcm.presentation.designsystem.AppAlert
@@ -47,14 +49,9 @@ import io.github.vrcmteam.vrcm.presentation.supports.AppIcons
 import io.github.vrcmteam.vrcm.service.BoopCatalogSectionState
 import io.github.vrcmteam.vrcm.service.BoopEmojiCatalogService
 import io.github.vrcmteam.vrcm.service.BoopPayload
+import io.github.vrcmteam.vrcm.service.BoopService
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
-private data class BoopOption(
-    val emojiId: String?,
-    val label: String,
-    val icon: ImageVector,
-)
 
 private enum class BoopSelectorTab {
     Default,
@@ -72,13 +69,18 @@ internal fun BoopSelectorDialog(
 ) {
     if (!visible) return
     val catalogService = koinInject<BoopEmojiCatalogService>()
+    val boopService = koinInject<BoopService>()
     val catalogState by catalogService.state.collectAsState()
     val currentSession by SharedFlowCentre.currentSession.collectAsState()
     val activeUserId = currentSession?.token?.userId
     val scope = rememberCoroutineScope()
 
     var selectedTab by remember(activeUserId) { mutableStateOf(BoopSelectorTab.Default) }
-    var selectedPayload by remember(activeUserId) { mutableStateOf(BoopPayload.Default) }
+    // A different tab must never send a hidden selection from the previous tab.
+    var selectedPayload by remember(activeUserId, selectedTab) {
+        mutableStateOf<BoopPayload?>(if (selectedTab == BoopSelectorTab.Default) BoopPayload.Default else null)
+    }
+    val recent = remember(activeUserId) { activeUserId?.let(boopService::recentEmojis).orEmpty() }
 
     LaunchedEffect(activeUserId) {
         catalogService.ensureLoaded()
@@ -96,17 +98,6 @@ internal fun BoopSelectorDialog(
         BoopCatalogSectionState.Idle
     }
 
-    val defaultOptions = listOf(
-        BoopOption(null, strings.boopEmojiDefault, AppIcons.Tap),
-        BoopOption("default_heart", strings.boopEmojiHeart, AppIcons.FavoriteBorder),
-        BoopOption("default_hand_wave", strings.boopEmojiWave, AppIcons.Wave),
-        BoopOption("default_laugh", strings.boopEmojiLaugh, AppIcons.FaceLaugh),
-        BoopOption("default_thumbs_up", strings.boopEmojiLike, AppIcons.ThumbUp),
-        BoopOption("default_thinking", strings.boopEmojiThink, AppIcons.FaceThinking),
-        BoopOption("default_wow", strings.boopEmojiSurprise, AppIcons.FaceSurprised),
-        BoopOption("default_angry", strings.boopEmojiAngry, AppIcons.FaceAngry),
-    )
-
     val tabs = BoopSelectorTab.entries
     val tabLabels = listOf(
         strings.boopTabDefault,
@@ -116,10 +107,19 @@ internal fun BoopSelectorDialog(
 
     AppAlert(
         onDismissRequest = { if (!sending) onDismiss() },
-        title = { AppText(strings.boopSelectorTitle.replace("%name%", targetName)) },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 464.dp).fillMaxWidth(),
+        title = {
+            AppText(
+                if (targetName.isBlank()) strings.profileBoop else strings.boopSelectorTitle.replace("%name%", targetName),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                // Limit the picker to about six rows plus controls, shrinking the grid on short screens.
+                modifier = Modifier.fillMaxWidth().heightIn(max = 450.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AppSegmentedControl(
@@ -134,19 +134,16 @@ internal fun BoopSelectorDialog(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // 保持三个标签页一致的最小/最大内容区高度，切换分类时弹窗不会剧烈跳动。
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 160.dp, max = 260.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (selectedTab) {
                         BoopSelectorTab.Default -> DefaultBoopGrid(
-                            options = defaultOptions,
-                            selectedPayload = selectedPayload,
+                            recent = recent,
+                            selected = DefaultBoopEmoji.fromId(selectedPayload?.emojiId),
                             enabled = !sending,
-                            onSelect = { selectedPayload = BoopPayload(emojiId = it) },
+                            onSelect = { selectedPayload = BoopPayload(emojiId = it?.id) },
                         )
 
                         BoopSelectorTab.Inventory -> BoopCatalogImageGrid(
@@ -160,7 +157,7 @@ internal fun BoopSelectorDialog(
                             itemName = { it.name },
                             itemSpriteGridSize = { it.spriteGridSize },
                             itemSpriteSpec = { it.spriteSpec },
-                            isSelected = { selectedPayload.inventoryItemId == it.inventoryItemId },
+                            isSelected = { selectedPayload?.inventoryItemId == it.inventoryItemId },
                             onSelect = { item ->
                                 selectedPayload = BoopPayload(inventoryItemId = item.inventoryItemId)
                             },
@@ -179,7 +176,7 @@ internal fun BoopSelectorDialog(
                             itemSpriteGridSize = { it.spriteGridSize },
                             itemSpriteSpec = { it.spriteSpec },
                             isSelected = {
-                                selectedPayload.inventoryItemId == null && selectedPayload.emojiId == it.fileId
+                                selectedPayload?.emojiId == it.fileId && selectedPayload?.emojiVersion == it.version
                             },
                             onSelect = { item ->
                                 selectedPayload = BoopPayload(
@@ -195,8 +192,8 @@ internal fun BoopSelectorDialog(
         },
         confirmButton = {
             AppButton(
-                enabled = !sending,
-                onClick = { onSend(selectedPayload) },
+                enabled = !sending && activeUserId != null && selectedPayload != null,
+                onClick = { selectedPayload?.let(onSend) },
                 style = AppButtonStyle.Prominent,
             ) {
                 if (sending) {
@@ -214,47 +211,6 @@ internal fun BoopSelectorDialog(
             }
         },
     )
-}
-
-@Composable
-private fun DefaultBoopGrid(
-    options: List<BoopOption>,
-    selectedPayload: BoopPayload,
-    enabled: Boolean,
-    onSelect: (String?) -> Unit,
-) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(4),
-        modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(options, key = { it.emojiId ?: "default" }) { option ->
-            val selected = selectedPayload.inventoryItemId == null &&
-                selectedPayload.emojiId == option.emojiId
-            BoopOptionTile(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                selected = selected,
-                enabled = enabled,
-                onClick = { onSelect(option.emojiId) },
-            ) {
-                Column(
-                    modifier = Modifier.padding(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    AppIcon(option.icon, contentDescription = null)
-                    AppText(
-                        text = option.label,
-                        style = AppTheme.type.caption2Emphasized,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -297,7 +253,7 @@ private fun <T> BoopCatalogImageGrid(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(4),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                    modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

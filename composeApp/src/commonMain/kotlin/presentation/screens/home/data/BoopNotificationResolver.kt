@@ -118,6 +118,7 @@ internal class BoopNotificationResolver(
                 notification.copy(
                     imageUrl = presentation.imageUrl,
                     title = notification.title ?: presentation.displayName,
+                    boopSenderName = presentation.displayName.ifBlank { notification.boopSenderName },
                     boopImage = resolvedBoopImage,
                 )
             }

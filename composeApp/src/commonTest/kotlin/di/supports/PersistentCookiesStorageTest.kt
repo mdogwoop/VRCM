@@ -16,6 +16,7 @@ class PersistentCookiesStorageTest {
         storage.addCookie(Url("https://api.vrchat.cloud/api/1/auth/user"), Cookie(AUTH_COOKIE, "secret"))
 
         assertEquals(1, storage.get(Url("https://api.vrchat.cloud/api/1/auth/user")).size)
+        assertTrue(storage.get(Url("https://wiki-files.vrchat.com/Angry.webp")).isEmpty())
         assertTrue(storage.get(Url("https://api.github.com/repos/vrcm-team/VRCM/releases/latest")).isEmpty())
         assertTrue(storage.get(Url("http://api.vrchat.cloud/api/1/auth/user")).isEmpty())
     }

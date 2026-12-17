@@ -46,6 +46,8 @@ data class NotificationItemData(
     val relatedNotificationId: String? = null,
     /** Label supplied for the notification's top-level link. */
     val linkText: String? = null,
+    /** Display name for the reply dialog. A notification title can be a whole sentence. */
+    val boopSenderName: String? = null,
 ) {
     /** The notification sender used by sender-specific actions such as opening a profile or replying to a Boop. */
     val senderId: String?
@@ -102,6 +104,11 @@ data class NotificationItemData(
         groupName = n.details?.groupName ?: n.data.groupName,
         announcementTitle = n.details?.announcementTitle ?: n.data.announcementTitle,
         relatedNotificationId = n.relatedNotificationsId,
+        boopSenderName = if (n.type.equals("boop", ignoreCase = true)) {
+            n.details?.boopingUserDisplayName?.takeIf(String::isNotBlank)
+                ?: n.data.boopingUserDisplayName?.takeIf(String::isNotBlank)
+                ?: n.senderUsername?.takeIf(String::isNotBlank)
+        } else null,
         boopEmojiId = boopMetadata.emojiId,
         boopImage = boopMetadata.directImage,
         boopInventoryItemIds = boopMetadata.inventoryItemIds,

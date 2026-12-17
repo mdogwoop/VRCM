@@ -156,6 +156,19 @@ class SettingsDao(
         get() = settingsSettings.getBoolean(DaoKeys.Settings.INVENTORY_BUNDLE_NOTIFICATIONS_ENABLED_KEY, true)
         set(value) = settingsSettings.putBoolean(DaoKeys.Settings.INVENTORY_BUNDLE_NOTIFICATIONS_ENABLED_KEY, value)
 
+    /** Only locally selected default emoji IDs, newest first. No recipient data is stored. */
+    internal fun recentBoopIds(userId: String): List<String> = synchronized(scopedIdLock) {
+        readScopedIdSetLocked(DaoKeys.Settings.RECENT_BOOP_IDS_PREFIX, userId).take(MAX_RECENT_BOOPS)
+    }
+
+    internal fun recordBoop(userId: String, emojiId: String) = synchronized(scopedIdLock) {
+        val owner = userId.trim().ifEmpty { return@synchronized }
+        val prefix = DaoKeys.Settings.RECENT_BOOP_IDS_PREFIX
+        val previous = readScopedIdSetLocked(prefix, owner)
+        val updated = (listOf(emojiId) + (previous - emojiId)).take(MAX_RECENT_BOOPS)
+        settingsSettings.putString("$prefix.$owner", filterJson.encodeToString(updated))
+    }
+
     /** 按账号记录服务端明确拒绝领取的免费商品 ID，避免每次重启重复弹出坏商品。 */
     fun failedFreeListingIds(userId: String): Set<String> = synchronized(scopedIdLock) {
         readScopedIdSetLocked(DaoKeys.Settings.FAILED_FREE_LISTING_IDS_PREFIX, userId)
@@ -210,6 +223,7 @@ class SettingsDao(
     }
 
     private companion object {
+        const val MAX_RECENT_BOOPS = 18
         const val MAX_STORED_FAILED_IDS = 200
     }
 }

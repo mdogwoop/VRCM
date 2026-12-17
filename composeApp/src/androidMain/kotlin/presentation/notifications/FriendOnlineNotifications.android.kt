@@ -27,7 +27,7 @@ import io.github.vrcmteam.vrcm.ACTION_OPEN_NOTIFICATION_TARGET
 import io.github.vrcmteam.vrcm.EXTRA_NOTIFICATION_DESTINATION
 import io.github.vrcmteam.vrcm.EXTRA_NOTIFICATION_TARGET_ID
 import io.github.vrcmteam.vrcm.network.api.friends.date.FriendData
-import io.github.vrcmteam.vrcm.network.api.notification.data.resolveDefaultBoopEmoji
+import io.github.vrcmteam.vrcm.network.api.notification.data.DefaultBoopEmoji
 import io.github.vrcmteam.vrcm.service.NotificationLaunchDestination
 import io.github.vrcmteam.vrcm.storage.SettingsDao
 import java.util.Date
@@ -411,7 +411,7 @@ class AndroidFriendOnlineNotifier(
         onlyAlertOnce: Boolean,
     ) {
         if (!canNotify()) return
-        val glyph = resolveDefaultBoopEmoji(emojiId)?.glyph ?: "✦"
+        val glyph = DefaultBoopEmoji.fromId(emojiId)?.glyph ?: "✦"
         val id = notificationId.hashCode()
         notifySocial(
             id = id,

@@ -6,6 +6,7 @@ import coil3.disk.DiskCache
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
 import coil3.util.DebugLogger
+import io.github.vrcmteam.vrcm.presentation.compoments.BoopEmojiImageLoader
 import io.github.vrcmteam.vrcm.presentation.screens.auth.AuthScreenModel
 import io.github.vrcmteam.vrcm.presentation.screens.activity.FriendActivityTimelineModel
 import io.github.vrcmteam.vrcm.presentation.favorites.AuthenticatedFavoriteEntrySource
@@ -271,6 +272,7 @@ val presentationModule: Module = module {
         )
     }
     single<ImageLoader> { imageLoaderDefinition(it) }
+    singleOf(::BoopEmojiImageLoader)
     configThemeColor()
 }
 
